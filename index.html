@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-width=1.0">
+  <title>Visualizador GTFS - Dark Mode</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+  
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    :root {
+      /* Paleta de Cores - Tema Dark */
+      --font-sans: 'Inter', system-ui, sans-serif;
+      --bg-body: #0f172a;
+      --surface-1: #1e293b;
+      --surface-2: #0f172a;
+      --border: #334155;
+      --border-strong: #475569;
+      --border-accent: #3b82f6;
+      --bg-accent: rgba(59, 130, 246, 0.1);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #64748b;
+      --text-accent: #60a5fa;
+      
+      --radius: 8px;
+      --radius-lg: 16px;
+      --fill-accent: #3b82f6;
+      
+      --bg-danger: rgba(239, 68, 68, 0.1); --border-danger: #ef4444; --text-danger: #fca5a5;
+      --bg-warning: rgba(245, 158, 11, 0.1); --border-warning: #f5158b; --text-warning: #fde68a;
+      --bg-success: rgba(16, 185, 129, 0.1); --border-success: #10b981; --text-success: #a7f3d0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      background-color: var(--bg-body);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      padding: 2rem 1rem;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    /* Container Principal */
+    #wrap {
+      background: var(--surface-1);
+      width: 100%;
+      max-width: 1100px;
+      padding: 2rem;
+      border-radius: var(--radius-lg);
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .header-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Área de Upload */
+    #upload-area {
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 3rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      background: var(--surface-2);
+      transition: all 0.2s ease;
+    }
+    #upload-area:hover, #upload-area.over {
+      background: var(--bg-accent);
+      border-color: var(--border-accent);
+    }
+    #upload-area i { font-size: 36px; color: var(--text-accent); display: block; margin-bottom: 12px; }
+    #upload-area p { font-size: 15px; font-weight: 500; color: var(--text-secondary); margin-bottom: 4px; }
+    #upload-area small { font-size: 13px; color: var(--text-muted); }
+    #file-input { display: none; }
+
+    #main { display: none; gap: 1.5rem; flex-direction: column; }
+
+    /* Informações de Feed e Agência */
+    #info-row { display: none; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+    .info-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+    .info-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .info-title i { font-size: 16px; color: var(--text-accent); }
+    .info-desc { font-size: 14px; color: var(--text-primary); margin-bottom: 4px; }
+    .info-desc a { color: var(--text-accent); text-decoration: none; }
+    .info-desc a:hover { text-decoration: underline; }
+
+    /* Estatísticas */
+    #stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .sc { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+    .sc .lbl { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .sc .val { font-size: 24px; font-weight: 600; color: var(--text-primary); }
+
+    /* Corpo: Sidebar + Mapa */
+    #body-row { display: grid; grid-template-columns: 280px 1fr; gap: 20px; min-height: 550px; }
+
+    /* Sidebar */
+    #sidebar { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+    #sidebar-head { display: flex; align-items: center; justify-content: space-between; }
+    #sidebar-head span { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+    #sidebar-actions { display: flex; gap: 6px; }
+    
+    .pill-btn {
+      font-size: 11px; font-weight: 500; color: var(--text-accent); background: var(--bg-accent);
+      border: 1px solid transparent; cursor: pointer; padding: 4px 10px; border-radius: 12px; transition: all 0.15s;
+    }
+    .pill-btn:hover { background: var(--text-accent); color: #0f172a; font-weight: 600; }
+
+    #search-box {
+      width: 100%; font-size: 14px; padding: 10px 12px; border: 1px solid var(--border-strong);
+      border-radius: var(--radius); background: var(--surface-2); color: var(--text-primary);
+      outline: none; transition: border-color 0.15s;
+    }
+    #search-box:focus { border-color: var(--text-accent); box-shadow: 0 0 0 3px var(--bg-accent); }
+
+    /* Lista de Rotas */
+    #routes-scroll { overflow-y: auto; max-height: 450px; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
+    #routes-scroll::-webkit-scrollbar { width: 6px; }
+    #routes-scroll::-webkit-scrollbar-track { background: transparent; }
+    #routes-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+
+    .route-row {
+      display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--radius);
+      cursor: pointer; transition: all 0.15s; user-select: none; border: 1px solid var(--surface-1); background: var(--surface-2);
+    }
+    .route-row:hover { background: var(--surface-1); border-color: var(--border); }
+    .route-row.active { background: var(--surface-1); border-color: var(--border); }
+    .route-row.solo { border-color: var(--border-accent); background: var(--bg-accent); }
+
+    .r-swatch { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; transition: opacity 0.2s; box-shadow: 0 0 0 1px rgba(255,255,255,0.1); }
+    .route-row.dimmed .r-swatch { opacity: 0.3; }
+    .r-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;}
+    .r-short { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .route-row.dimmed .r-short { color: var(--text-muted); font-weight: 500; }
+    .r-long { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .r-trips { font-size: 12px; font-weight: 500; color: var(--text-muted); flex-shrink: 0; background: var(--surface-1); padding: 2px 6px; border-radius: 4px; }
+
+    .r-eye { font-size: 16px; color: var(--text-muted); opacity: 0; transition: opacity 0.15s; flex-shrink: 0; }
+    .route-row:hover .r-eye { opacity: 1; }
+    .route-row.dimmed .r-eye { opacity: 1; color: var(--border-strong); }
+
+    /* Mapa */
+    #map-wrap { position: relative; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border); }
+    #map { width: 100%; height: 100%; min-height: 550px; z-index: 1; background: #e5e5e5;}
+
+    #map-badge {
+      position: absolute; top: 12px; right: 12px; background: rgba(30, 41, 59, 0.9); backdrop-filter: blur(4px);
+      border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; font-size: 12px;
+      font-weight: 500; color: var(--text-secondary); pointer-events: none; z-index: 999; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+
+    /* Avisos */
+    #notices { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .notice { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius); font-size: 13px; font-weight: 500; }
+    .notice.err { background: var(--bg-danger); border: 1px solid var(--border-danger); color: var(--text-danger); }
+    .notice.warn { background: var(--bg-warning); border: 1px solid var(--border-warning); color: var(--text-warning); }
+    .notice.ok { background: var(--bg-success); border: 1px solid var(--border-success); color: var(--text-success); }
+    .notice i { font-size: 18px; flex-shrink: 0; }
+
+    /* Icones customizados de início/fim */
+    .endpoint-icon {
+      display: flex; align-items: center; justify-content: center; border-radius: 50%; color: white;
+      font-weight: 700; font-size: 11px; border: 2px solid white; box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+    }
+
+    /* Loading */
+    #loading { display: none; text-align: center; padding: 3rem; font-size: 15px; font-weight: 500; color: var(--text-secondary); }
+    #loading i { font-size: 24px; color: var(--text-accent); animation: spin 1s linear infinite; display: inline-block; margin-bottom: 8px;}
+    .prog { height: 6px; background: var(--surface-2); border-radius: 4px; margin-top: 16px; overflow: hidden; max-width: 300px; margin-inline: auto; border: 1px solid var(--border);}
+    .prog-fill { height: 100%; background: var(--fill-accent); border-radius: 4px; transition: width 0.3s ease; }
+
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<div id="wrap">
+  <div class="header-title">
+    <i class="ti ti-map-2"></i> Visualizador GTFS
+  </div>
+
+  <div id="upload-area" onclick="document.getElementById('file-input').click()">
+    <i class="ti ti-file-zip" aria-hidden="true"></i>
+    <p>Arraste seu GTFS aqui ou clique para selecionar</p>
+    <small>Insira o arquivo .zip contendo agency.txt, routes.txt, trips.txt, shapes.txt...</small>
+  </div>
+  <input type="file" id="file-input" accept=".zip">
+
+  <div id="loading">
+    <i class="ti ti-loader-2" aria-hidden="true"></i><br>
+    Processando arquivo GTFS…
+    <div class="prog"><div class="prog-fill" id="prog" style="width:0%"></div></div>
+  </div>
+
+  <div id="main">
+    
+    <div id="info-row"></div>
+
+    <div id="stats-row">
+      <div class="sc"><div class="lbl">Rotas</div><div class="val" id="s-r">—</div></div>
+      <div class="sc"><div class="lbl">Viagens</div><div class="val" id="s-t">—</div></div>
+      <div class="sc"><div class="lbl">Paradas</div><div class="val" id="s-s">—</div></div>
+      <div class="sc"><div class="lbl">Shapes</div><div class="val" id="s-sh">—</div></div>
+    </div>
+
+    <div id="body-row">
+      <div id="sidebar">
+        <div id="sidebar-head">
+          <span id="visible-count">— linhas</span>
+          <div id="sidebar-actions">
+            <button class="pill-btn" onclick="selectAll()">Todas</button>
+            <button class="pill-btn" onclick="selectNone()">Nenhuma</button>
+          </div>
+        </div>
+        <input type="text" id="search-box" placeholder="Buscar linha…" oninput="filterRoutes(this.value)">
+        <div id="routes-scroll"></div>
+      </div>
+
+      <div id="map-wrap">
+        <div id="map"></div>
+        <div id="map-badge" style="display:none"></div>
+      </div>
+    </div>
+
+    <div id="notices"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const PALETTE=['#38bdf8','#4ade80','#f43f5e','#fb923c','#a78bfa','#facc15','#2dd4bf','#f472b6','#60a5fa','#34d399','#fb7185','#e879f9'];
+let map=null, routeData=[], visibleSet=new Set(), layerMap={}, allBounds=[], searchTerm='';
+let globalStops=[], globalStopTimes=[], globalTrips=[];
+
+const ua=document.getElementById('upload-area');
+const fi=document.getElementById('file-input');
+ua.addEventListener('dragover',e=>{e.preventDefault();ua.classList.add('over')});
+ua.addEventListener('dragleave',()=>ua.classList.remove('over'));
+ua.addEventListener('drop',e=>{e.preventDefault();ua.classList.remove('over');go(e.dataTransfer.files[0])});
+fi.addEventListener('change',e=>go(e.target.files[0]));
+
+function prog(v){document.getElementById('prog').style.width=v+'%'}
+
+function parseCSV(txt){
+  const lines=txt.trim().split(/\r?\n/);
+  if(!lines.length)return[];
+  const headers=lines[0].split(',').map(h=>h.trim().replace(/^"|"$/g,''));
+  return lines.slice(1).filter(l=>l.trim()).map(line=>{
+    const vals=[];let cur='',inQ=false;
+    for(const c of line){if(c==='"'){inQ=!inQ}else if(c===','&&!inQ){vals.push(cur.trim());cur=''}else cur+=c}
+    vals.push(cur.trim());
+    const obj={};headers.forEach((h,i)=>obj[h]=(vals[i]||'').replace(/^"|"$/g,''));
+    return obj;
+  });
+}
+
+async function go(file){
+  if(!file)return;
+  const notices=document.getElementById('notices');
+  notices.innerHTML='';
+  document.getElementById('loading').style.display='block';
+  document.getElementById('main').style.display='none';
+  prog(5);
+
+  const errors=[],warnings=[];
+
+  try{
+    const zip=await JSZip.loadAsync(file);
+    prog(20);
+    const files={};
+    zip.forEach((path,entry)=>{const n=path.split('/').pop();if(n.endsWith('.txt'))files[n]=entry});
+
+    const REQ=['agency.txt','routes.txt','trips.txt','stop_times.txt','stops.txt'];
+    for(const r of REQ)if(!files[r])errors.push(`Arquivo obrigatório ausente: ${r}`);
+
+    prog(35);
+    const data={};
+    for(const[n,e]of Object.entries(files))data[n]=parseCSV(await e.async('string'));
+    prog(60);
+
+    const agencies=data['agency.txt']||[];
+    const feedInfos=data['feed_info.txt']||[];
+    const routes=data['routes.txt']||[];
+    globalTrips=data['trips.txt']||[];
+    globalStops=data['stops.txt']||[];
+    const shapes=data['shapes.txt']||[];
+    globalStopTimes=data['stop_times.txt']||[];
+
+    // --- POPULANDO INFORMAÇÕES DE AGÊNCIA E FEED ---
+    const infoRow = document.getElementById('info-row');
+    infoRow.innerHTML = '';
+    infoRow.style.display = 'none';
+    let infoCards = '';
+
+    if (agencies.length > 0) {
+      const ag = agencies[0];
+      const extraCount = agencies.length > 1 ? `<span style="font-size:11px; color:var(--text-muted); margin-left:6px;">(+${agencies.length - 1})</span>` : '';
+      infoCards += `
+        <div class="info-card">
+          <div class="info-title"><i class="ti ti-building-transport"></i> Empresa / Agência</div>
+          <div class="info-desc"><strong>${ag.agency_name || 'Desconhecida'}</strong>${extraCount}</div>
+          <div class="info-desc"><a href="${ag.agency_url || '#'}" target="_blank">${ag.agency_url || '-'}</a></div>
+          <div class="info-desc" style="font-size:11px; color:var(--text-muted); margin-top:6px;">Fuso: ${ag.agency_timezone || '-'}</div>
+        </div>
+      `;
+    }
+
+    if (feedInfos.length > 0) {
+      const fi = feedInfos[0];
+      infoCards += `
+        <div class="info-card">
+          <div class="info-title"><i class="ti ti-info-circle"></i> Informações do Feed</div>
+          <div class="info-desc"><strong>${fi.feed_publisher_name || 'Publicador Desconhecido'}</strong></div>
+          <div class="info-desc"><a href="${fi.feed_publisher_url || '#'}" target="_blank">${fi.feed_publisher_url || '-'}</a></div>
+          <div class="info-desc" style="font-size:11px; color:var(--text-muted); margin-top:6px;">
+            Versão: ${fi.feed_version || 'N/A'} &nbsp;|&nbsp; Validade: ${fi.feed_start_date || '?'} a ${fi.feed_end_date || '?'}
+          </div>
+        </div>
+      `;
+    }
+
+    if (infoCards) {
+      infoRow.innerHTML = infoCards;
+      infoRow.style.display = 'grid';
+    }
+    // ------------------------------------------------
+
+    const routeIds=new Set(routes.map(r=>r.route_id));
+    const orphans=globalTrips.filter(t=>!routeIds.has(t.route_id));
+    if(orphans.length)errors.push(`${orphans.length} viagem(ns) com route_id inexistente`);
+
+    let badCoords=0;
+    globalStops.forEach(s=>{const la=parseFloat(s.stop_lat),lo=parseFloat(s.stop_lon);if(isNaN(la)||isNaN(lo)||la<-90||la>90||lo<-180||lo>180)badCoords++});
+    if(badCoords)errors.push(`${badCoords} parada(s) com coordenadas inválidas`);
+
+    const tripIdsWithTimes=new Set(globalStopTimes.map(st=>st.trip_id));
+    const tripsNoTimes=globalTrips.filter(t=>!tripIdsWithTimes.has(t.trip_id));
+    if(tripsNoTimes.length)warnings.push(`${tripsNoTimes.length} viagem(ns) sem horários em stop_times.txt`);
+
+    const shapeIds=new Set(shapes.map(s=>s.shape_id));
+    if(!shapeIds.size&&globalStops.length)warnings.push('Nenhum shapes.txt — exibindo paradas como pontos principais');
+
+    document.getElementById('s-r').textContent=routes.length.toLocaleString();
+    document.getElementById('s-t').textContent=globalTrips.length.toLocaleString();
+    document.getElementById('s-s').textContent=globalStops.length.toLocaleString();
+    document.getElementById('s-sh').textContent=shapeIds.size.toLocaleString();
+
+    prog(75);
+
+    document.getElementById('loading').style.display='none';
+    document.getElementById('main').style.display='flex';
+
+    if(!map){
+      map=L.map('map');
+      // Mapa Claro Padrão (OpenStreetMap)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+        attribution:'© OpenStreetMap',
+        maxZoom:18
+      }).addTo(map);
+    } else {
+      Object.values(layerMap).forEach(l=>map.removeLayer(l));
+      layerMap={};
+    }
+
+    allBounds=[];
+    const shapeToRoute={};
+    globalTrips.forEach(t=>{if(t.shape_id&&!shapeToRoute[t.shape_id])shapeToRoute[t.shape_id]=t.route_id});
+
+    const routeTripCount={};
+    globalTrips.forEach(t=>{routeTripCount[t.route_id]=(routeTripCount[t.route_id]||0)+1});
+
+    routeData=routes.map((r,i)=>{
+      const color=PALETTE[i%PALETTE.length];
+      return{...r,color,tripCount:routeTripCount[r.route_id]||0,index:i};
+    });
+
+    const shapeMap={};
+    shapes.forEach(pt=>{
+      if(!shapeMap[pt.shape_id])shapeMap[pt.shape_id]=[];
+      shapeMap[pt.shape_id].push([parseFloat(pt.shape_pt_lat),parseFloat(pt.shape_pt_lon),parseInt(pt.shape_pt_sequence||0)]);
+    });
+
+    const routePolylines={};
+    for(const[sid,pts]of Object.entries(shapeMap)){
+      pts.sort((a,b)=>a[2]-b[2]);
+      const ll=pts.map(p=>[p[0],p[1]]).filter(p=>!isNaN(p[0])&&!isNaN(p[1]));
+      if(!ll.length)continue;
+      const rid=shapeToRoute[sid];
+      if(!rid)continue;
+      if(!routePolylines[rid])routePolylines[rid]=[];
+      routePolylines[rid].push(...ll);
+      ll.forEach(p=>allBounds.push(p));
+    }
+
+    for(const r of routeData){
+      const pts=routePolylines[r.route_id];
+      const group=L.featureGroup();
+      
+      if(pts&&pts.length){
+        const poly=L.polyline(pts,{color:r.color,weight:4,opacity:.85});
+        poly.bindPopup(`<b>${r.route_short_name||r.route_id}</b><br><span style="color:#666;font-size:12px">${r.route_long_name||''}</span>`);
+        group.addLayer(poly);
+
+        const startPt=pts[0];
+        const endPt=pts[pts.length-1];
+        
+        const startIcon=L.divIcon({className:'endpoint-icon',html:'P',iconSize:[18,18],iconAnchor:[9,9],style:`background:#10b981`});
+        const endIcon=L.divIcon({className:'endpoint-icon',html:'C',iconSize:[18,18],iconAnchor:[9,9],style:`background:#ef4444`});
+        
+        group.addLayer(L.marker(startPt,{icon:startIcon}).bindPopup('<b>Ponto Inicial (Shape)</b>'));
+        group.addLayer(L.marker(endPt,{icon:endIcon}).bindPopup('<b>Ponto Final (Shape)</b>'));
+
+        appendStopsToGroup(r.route_id, group);
+      }
+      layerMap[r.route_id]=group;
+    }
+
+    if(!shapeIds.size){
+      const fallbackGroup=L.featureGroup();
+      const validStops=globalStops.filter(s=>{const la=parseFloat(s.stop_lat),lo=parseFloat(s.stop_lon);return!isNaN(la)&&!isNaN(lo)});
+      validStops.forEach(s=>{
+        const la=parseFloat(s.stop_lat),lo=parseFloat(s.stop_lon);
+        const m=L.circleMarker([la,lo],{radius:5,color:'#3b82f6',fillColor:'#ffffff',fillOpacity:1,weight:2}).bindPopup(s.stop_name||s.stop_id);
+        fallbackGroup.addLayer(m);
+        allBounds.push([la,lo]);
+      });
+      layerMap["_fallback_"]=fallbackGroup;
+      fallbackGroup.addTo(map);
+    }
+
+    if(allBounds.length)map.fitBounds(allBounds,{padding:[24,24]});
+    else map.setView([0,0],2);
+
+    visibleSet=new Set(); 
+    
+    renderSidebar();
+    updateMapBadge();
+    prog(100);
+
+    if(!errors.length) addNotice('ok','ti-circle-check',`GTFS carregado — ${routes.length} rotas disponíveis`);
+    errors.forEach(e=>addNotice('err','ti-alert-circle',e));
+    warnings.forEach(w=>addNotice('warn','ti-alert-triangle',w));
+
+    setTimeout(()=>{map.invalidateSize()},200);
+
+  }catch(err){
+    document.getElementById('loading').style.display='none';
+    addNotice('err','ti-x','Erro ao processar arquivo: '+err.message);
+    document.getElementById('main').style.display='flex';
+  }
+}
+
+function appendStopsToGroup(routeId, group){
+  const tripIds=globalTrips.filter(t=>t.route_id===routeId).map(t=>t.trip_id);
+  if(!tripIds.length)return;
+  
+  const targetTrip=tripIds[0];
+  const stopTimesForTrip=globalStopTimes.filter(st=>st.trip_id===targetTrip)
+                                        .sort((a,b)=>parseInt(a.stop_sequence)-parseInt(b.stop_sequence));
+  
+  stopTimesForTrip.forEach(st=>{
+    const stopObj=globalStops.find(s=>s.stop_id===st.stop_id);
+    if(stopObj){
+      const lat=parseFloat(stopObj.stop_lat),lon=parseFloat(stopObj.stop_lon);
+      if(!isNaN(lat)&&!isNaN(lon)){
+        const marker=L.circleMarker([lat,lon],{
+          radius:4, color:'#000000', fillColor:'#ffffff', fillOpacity:1, weight:1.5
+        }).bindPopup(`<b>Parada:</b> ${stopObj.stop_name||stopObj.stop_id}<br><small>Seq: ${st.stop_sequence}</small>`);
+        group.addLayer(marker);
+      }
+    }
+  });
+}
+
+function addNotice(type,icon,msg){
+  const d=document.createElement('div');
+  d.className='notice '+type;
+  d.innerHTML=`<i class="ti ${icon}" aria-hidden="true"></i><span>${msg}</span>`;
+  document.getElementById('notices').appendChild(d);
+}
+
+function renderSidebar(){
+  const container=document.getElementById('routes-scroll');
+  container.innerHTML='';
+  const filtered=routeData.filter(r=>{
+    if(!searchTerm)return true;
+    const q=searchTerm.toLowerCase();
+    return(r.route_short_name||'').toLowerCase().includes(q)||(r.route_long_name||'').toLowerCase().includes(q)||(r.route_id||'').toLowerCase().includes(q);
+  });
+
+  filtered.forEach(r=>{
+    const isVisible=visibleSet.has(r.route_id);
+    const div=document.createElement('div');
+    div.className='route-row'+(isVisible?'':' dimmed');
+    div.dataset.rid=r.route_id;
+    div.innerHTML=`
+      <span class="r-swatch" style="background:${r.color}"></span>
+      <span class="r-info">
+        <span class="r-short">${r.route_short_name||r.route_id}</span>
+        <span class="r-long">${r.route_long_name||''}</span>
+      </span>
+      <span class="r-trips" title="${r.tripCount} viagens">${r.tripCount}</span>
+      <i class="ti ${isVisible?'ti-eye':'ti-eye-off'} r-eye" aria-hidden="true"></i>
+    `;
+    div.addEventListener('click',e=>toggleRoute(r.route_id,div));
+    div.addEventListener('dblclick',e=>soloRoute(r.route_id));
+    container.appendChild(div);
+  });
+
+  const count=visibleSet.size;
+  document.getElementById('visible-count').textContent=`${count} de ${routeData.length} visíveis`;
+}
+
+function toggleRoute(rid,el){
+  if(visibleSet.has(rid)){
+    visibleSet.delete(rid);
+    if(layerMap[rid] && map.hasLayer(layerMap[rid])) map.removeLayer(layerMap[rid]);
+  } else {
+    visibleSet.add(rid);
+    if(layerMap[rid]) layerMap[rid].addTo(map);
+  }
+  renderSidebar();
+  updateMapBadge();
+}
+
+function soloRoute(rid){
+  routeData.forEach(r=>{
+    if(r.route_id===rid){
+      visibleSet.add(rid);
+      if(layerMap[rid]) layerMap[rid].addTo(map);
+    } else {
+      visibleSet.delete(r.route_id);
+      if(layerMap[r.route_id] && map.hasLayer(layerMap[r.route_id])) map.removeLayer(layerMap[r.route_id]);
+    }
+  });
+  if(layerMap[rid]) map.fitBounds(layerMap[rid].getBounds(),{padding:[20,20]});
+  renderSidebar();
+  updateMapBadge();
+}
+
+function selectAll(){
+  routeData.forEach(r=>{
+    visibleSet.add(r.route_id);
+    if(layerMap[r.route_id]) layerMap[r.route_id].addTo(map);
+  });
+  if(allBounds.length)map.fitBounds(allBounds,{padding:[16,16]});
+  renderSidebar();
+  updateMapBadge();
+}
+
+function selectNone(){
+  routeData.forEach(r=>{
+    visibleSet.delete(r.route_id);
+    if(layerMap[r.route_id] && map.hasLayer(layerMap[r.route_id])) map.removeLayer(layerMap[r.route_id]);
+  });
+  renderSidebar();
+  updateMapBadge();
+}
+
+function filterRoutes(q){ searchTerm=q; renderSidebar(); }
+
+function updateMapBadge(){
+  const badge=document.getElementById('map-badge');
+  const v=visibleSet.size,t=routeData.length;
+  if(!t){badge.style.display='none';return}
+  badge.style.display='block';
+  badge.textContent=v===t?`${t} rotas`:`${v} / ${t} rotas`;
+}
+</script>
+</body>
+</html>
